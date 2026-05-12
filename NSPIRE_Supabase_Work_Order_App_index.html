@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NSPIRE Work Orders</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --dark: #111827;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --green: #16a34a;
+      --red: #dc2626;
+      --orange: #ea580c;
+      --shadow: 0 4px 16px rgba(0,0,0,.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      background: var(--dark);
+      color: white;
+      padding: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      box-shadow: 0 2px 12px rgba(0,0,0,.2);
+    }
+
+    .header-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.1;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      color: #d1d5db;
+      font-size: 13px;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.2);
+      color: white;
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #22c55e;
+      display: inline-block;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: white;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 69px;
+      z-index: 20;
+    }
+
+    .tab {
+      border: 0;
+      border-right: 1px solid var(--border);
+      background: white;
+      padding: 14px 8px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .tab:last-child { border-right: 0; }
+
+    .tab.active {
+      background: var(--blue);
+      color: white;
+    }
+
+    main {
+      padding: 14px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .card h2, .card h3 { margin-top: 0; }
+
+    .subhead {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: -6px;
+    }
+
+    label {
+      display: block;
+      font-weight: 800;
+      margin-top: 12px;
+      margin-bottom: 5px;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 16px;
+      background: white;
+      color: var(--text);
+    }
+
+    textarea { min-height: 90px; resize: vertical; }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 15px;
+      touch-action: manipulation;
+    }
+
+    button:disabled { opacity: .55; cursor: not-allowed; }
+
+    .primary {
+      background: var(--blue);
+      color: white;
+      width: 100%;
+      margin-top: 14px;
+      padding: 16px;
+    }
+
+    .primary:hover { background: var(--blue-dark); }
+
+    .green { background: var(--green); color: white; }
+    .orange { background: var(--orange); color: white; }
+    .red { background: var(--red); color: white; }
+    .secondary { background: #e5e7eb; color: #111827; }
+    .dark { background: #111827; color: white; }
+
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+
+    .stat {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat strong { display: block; font-size: 24px; margin-bottom: 4px; }
+    .stat span { color: var(--muted); font-size: 12px; font-weight: 800; text-transform: uppercase; }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      font-size: 12px;
+      font-weight: 800;
+      margin: 3px 4px 3px 0;
+    }
+
+    .badge.open { background: #dbeafe; color: #1d4ed8; }
+    .badge.progress { background: #e0e7ff; color: #3730a3; }
+    .badge.closed { background: #dcfce7; color: #166534; }
+    .badge.parts { background: #ffedd5; color: #9a3412; }
+    .badge.severe { background: #fee2e2; color: #991b1b; }
+
+    .muted { color: var(--muted); font-size: 13px; }
+    .search { margin-bottom: 12px; }
+
+    .empty {
+      background: white;
+      padding: 22px;
+      border-radius: 16px;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+
+    .notice {
+      padding: 12px;
+      border-radius: 12px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+
+    .error {
+      padding: 12px;
+      border-radius: 12px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      margin-bottom: 12px;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
+
+    .success {
+      padding: 12px;
+      border-radius: 12px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+
+    details summary {
+      cursor: pointer;
+      font-weight: 900;
+      font-size: 16px;
+      list-style: none;
+    }
+
+    details summary::-webkit-details-marker { display: none; }
+
+    .order-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 8px;
+    }
+
+    .order-id {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 800;
+      word-break: break-all;
+    }
+
+    .mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+
+    .field-box {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 9px;
+    }
+
+    .field-box b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+    .field-box span { font-size: 14px; word-break: break-word; }
+
+    .footer-note { color: var(--muted); font-size: 12px; margin: 18px 0 6px; text-align: center; }
+
+    @media (max-width: 760px) {
+      .header-inner { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .tabs { grid-template-columns: 1fr 1fr; top: 105px; }
+      .row, .stats, .toolbar, .mini-grid { grid-template-columns: 1fr; }
+      header h1 { font-size: 18px; }
+      main { padding: 10px; }
+      .actions button { width: 100%; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>NSPIRE Work Orders</h1>
+        <p>Shared maintenance board connected to Supabase</p>
+      </div>
+      <div class="sync-pill" id="syncPill"><span class="dot"></span><span>Connecting...</span></div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" onclick="showTab('make')">Make Work Order</button>
+    <button class="tab" onclick="showTab('open')">Open</button>
+    <button class="tab" onclick="showTab('closed')">Closed</button>
+    <button class="tab" onclick="showTab('parts')">Items Needed</button>
+  </nav>
+
+  <main>
+    <div id="globalMessage"></div>
+
+    <section id="make" class="panel active">
+      <div class="card">
+        <h2>Make Work Order</h2>
+        <p class="subhead">Type the unit, describe the problem, choose severity, then save. It will show on phone and computer.</p>
+
+        <div class="row">
+          <div>
+            <label>Apartment Number *</label>
+            <input id="apartmentNumber" placeholder="Example: 104" autocomplete="off">
+          </div>
+          <div>
+            <label>Building</label>
+            <input id="building" placeholder="Example: Building A" autocomplete="off">
+          </div>
+        </div>
+
+        <label>Created By</label>
+        <input id="createdBy" placeholder="Maintenance name" autocomplete="name">
+
+        <label>Issue / Deficiency *</label>
+        <textarea id="issue" placeholder="Example: Kitchen sink leaking under cabinet"></textarea>
+
+        <div class="row">
+          <div>
+            <label>Severity *</label>
+            <select id="severity" onchange="showCorrectionTime()">
+              <option value="">Select severity</option>
+              <option>Life-Threatening</option>
+              <option>Severe</option>
+              <option>Moderate</option>
+              <option>Low</option>
+            </select>
+            <p id="correctionPreview" class="muted"></p>
+          </div>
+          <div>
+            <label>Status</label>
+            <select id="status">
+              <option>Open</option>
+              <option>In Progress</option>
+              <option>Waiting on Parts</option>
+            </select>
+          </div>
+        </div>
+
+        <label>Does anything need to be ordered?</label>
+        <select id="itemsNeeded" onchange="toggleItemsBox()">
+          <option value="false">No</option>
+          <option value="true">Yes</option>
+        </select>
+
+        <div id="itemsBox" style="display:none;">
+          <label>Items To Order</label>
+          <textarea id="itemsToOrder" placeholder="Example: P-trap, faucet cartridge, supply line"></textarea>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Labor Hours</label>
+            <input id="laborHours" type="number" step="0.25" min="0" placeholder="Optional">
+          </div>
+          <div>
+            <label>Material Cost</label>
+            <input id="materialCost" type="number" step="0.01" min="0" placeholder="Optional">
+          </div>
+        </div>
+
+        <label>Notes</label>
+        <textarea id="notes" placeholder="Optional notes"></textarea>
+
+        <button id="saveBtn" class="primary" onclick="saveWorkOrder()">Save Work Order</button>
+        <div id="saveStatus"></div>
+      </div>
+    </section>
+
+    <section id="open" class="panel">
+      <div class="stats" id="openStats"></div>
+      <div class="toolbar">
+        <input class="search" id="openSearch" placeholder="Search open work orders..." oninput="renderAll()">
+        <button class="secondary" onclick="loadOrders()">Refresh</button>
+      </div>
+      <div id="openList"></div>
+    </section>
+
+    <section id="closed" class="panel">
+      <div class="toolbar">
+        <input class="search" id="closedSearch" placeholder="Search closed work orders..." oninput="renderAll()">
+        <button class="secondary" onclick="loadOrders()">Refresh</button>
+      </div>
+      <div id="closedList"></div>
+    </section>
+
+    <section id="parts" class="panel">
+      <div class="notice">This tab shows open work orders marked as needing parts/materials ordered.</div>
+      <div class="toolbar">
+        <input class="search" id="partsSearch" placeholder="Search items needed..." oninput="renderAll()">
+        <button class="secondary" onclick="loadOrders()">Refresh</button>
+      </div>
+      <div id="partsList"></div>
+    </section>
+
+    <p class="footer-note">Do not share this link publicly. This no-login version allows anyone with the link to use the work order board.</p>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://rkkghnlwolvljnbqsfms.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qjdt8Ad7H6CflbNACjFUEA_yY-QzW0U';
+
+    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    let orders = [];
+
+    function setSync(text, ok = true) {
+      const pill = document.getElementById('syncPill');
+      pill.innerHTML = `<span class="dot" style="background:${ok ? '#22c55e' : '#ef4444'}"></span><span>${escapeHtml(text)}</span>`;
+    }
+
+    function showMessage(html, type = 'notice') {
+      const box = document.getElementById('globalMessage');
+      box.innerHTML = html ? `<div class="${type}">${html}</div>` : '';
+    }
+
+    function showTab(tabName) {
+      document.querySelectorAll('.tab').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(panel => panel.classList.remove('active'));
+
+      const tabIndex = { make: 0, open: 1, closed: 2, parts: 3 }[tabName];
+      document.querySelectorAll('.tab')[tabIndex].classList.add('active');
+      document.getElementById(tabName).classList.add('active');
+
+      if (tabName !== 'make') loadOrders();
+    }
+
+    function showCorrectionTime() {
+      const severity = document.getElementById('severity').value;
+      let text = '';
+      if (severity === 'Life-Threatening') text = 'Time To Be Corrected: 24 hours';
+      if (severity === 'Severe') text = 'Time To Be Corrected: 24 hours';
+      if (severity === 'Moderate') text = 'Time To Be Corrected: 30 days';
+      if (severity === 'Low') text = 'Time To Be Corrected: 60 days';
+      document.getElementById('correctionPreview').textContent = text;
+    }
+
+    function toggleItemsBox() {
+      const value = document.getElementById('itemsNeeded').value === 'true';
+      document.getElementById('itemsBox').style.display = value ? 'block' : 'none';
+      if (value && document.getElementById('status').value === 'Open') {
+        document.getElementById('status').value = 'Waiting on Parts';
+      }
+    }
+
+    async function saveWorkOrder() {
+      const saveBtn = document.getElementById('saveBtn');
+      const saveStatus = document.getElementById('saveStatus');
+      const itemsNeeded = document.getElementById('itemsNeeded').value === 'true';
+
+      const order = {
+        apartment_number: document.getElementById('apartmentNumber').value.trim(),
+        building: document.getElementById('building').value.trim() || null,
+        created_by: document.getElementById('createdBy').value.trim() || null,
+        issue: document.getElementById('issue').value.trim(),
+        severity: document.getElementById('severity').value,
+        status: document.getElementById('status').value,
+        items_needed: itemsNeeded,
+        items_to_order: itemsNeeded ? (document.getElementById('itemsToOrder').value.trim() || null) : null,
+        notes: document.getElementById('notes').value.trim() || null,
+        labor_hours: numberOrNull(document.getElementById('laborHours').value),
+        material_cost: numberOrNull(document.getElementById('materialCost').value)
+      };
+
+      if (!order.apartment_number || !order.issue || !order.severity) {
+        saveStatus.innerHTML = '<div class="error">Apartment number, issue, and severity are required.</div>';
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+      saveStatus.innerHTML = '';
+
+      const { data, error } = await client
+        .from('work_orders')
+        .insert(order)
+        .select()
+        .single();
+
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Work Order';
+
+      if (error) {
+        saveStatus.innerHTML = `<div class="error">Could not save work order.\n\n${escapeHtml(error.message)}\n\nIf this says RLS or permission denied, run the Supabase SQL policies again.</div>`;
+        setSync('Save failed', false);
+        return;
+      }
+
+      saveStatus.innerHTML = `<div class="success">Saved work order for apartment ${escapeHtml(data.apartment_number)}.</div>`;
+      setSync('Saved');
+      clearFormAfterSave();
+      loadOrders(false);
+    }
+
+    function clearFormAfterSave() {
+      document.getElementById('issue').value = '';
+      document.getElementById('severity').value = '';
+      document.getElementById('status').value = 'Open';
+      document.getElementById('itemsNeeded').value = 'false';
+      document.getElementById('itemsToOrder').value = '';
+      document.getElementById('itemsBox').style.display = 'none';
+      document.getElementById('laborHours').value = '';
+      document.getElementById('materialCost').value = '';
+      document.getElementById('notes').value = '';
+      document.getElementById('correctionPreview').textContent = '';
+    }
+
+    async function loadOrders(showLoading = true) {
+      if (showLoading) setSync('Loading...');
+      const { data, error } = await client
+        .from('work_orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        setSync('Load failed', false);
+        showMessage(`Could not load work orders.<br><br><b>Error:</b> ${escapeHtml(error.message)}<br><br>If this says the table does not exist, run the Supabase SQL first. If this says permission denied or RLS, run the public anon policies.`, 'error');
+        return;
+      }
+
+      orders = data || [];
+      showMessage('');
+      setSync('Synced');
+      renderAll();
+    }
+
+    function renderAll() {
+      renderStats();
+      renderList('openList', filterOpen(getSearchValue('openSearch')));
+      renderList('closedList', filterClosed(getSearchValue('closedSearch')));
+      renderList('partsList', filterParts(getSearchValue('partsSearch')));
+    }
+
+    function renderStats() {
+      const open = orders.filter(o => o.status !== 'Closed');
+      const parts = orders.filter(o => o.status !== 'Closed' && o.items_needed);
+      const high = orders.filter(o => o.status !== 'Closed' && ['Life-Threatening', 'Severe'].includes(o.severity));
+      const closed = orders.filter(o => o.status === 'Closed');
+      document.getElementById('openStats').innerHTML = `
+        <div class="stat"><strong>${open.length}</strong><span>Open</span></div>
+        <div class="stat"><strong>${parts.length}</strong><span>Items Needed</span></div>
+        <div class="stat"><strong>${high.length}</strong><span>High Severity</span></div>
+        <div class="stat"><strong>${closed.length}</strong><span>Closed</span></div>
+      `;
+    }
+
+    function filterOpen(search) { return orders.filter(order => order.status !== 'Closed' && matches(order, search)); }
+    function filterClosed(search) { return orders.filter(order => order.status === 'Closed' && matches(order, search)); }
+    function filterParts(search) { return orders.filter(order => order.status !== 'Closed' && order.items_needed && matches(order, search)); }
+
+    function matches(order, search) {
+      search = (search || '').toLowerCase().trim();
+      if (!search) return true;
+      return JSON.stringify(order).toLowerCase().includes(search);
+    }
+
+    function getSearchValue(id) {
+      const el = document.getElementById(id);
+      return el ? el.value : '';
+    }
+
+    function renderList(containerId, list) {
+      const container = document.getElementById(containerId);
+      if (!list.length) {
+        container.innerHTML = '<div class="empty">No work orders here.</div>';
+        return;
+      }
+      container.innerHTML = list.map(order => cardHtml(order)).join('');
+    }
+
+    function cardHtml(order) {
+      const isClosed = order.status === 'Closed';
+      const severeClass = ['Life-Threatening', 'Severe'].includes(order.severity) ? 'severe' : '';
+      const statusClass = isClosed ? 'closed' : (order.status === 'In Progress' ? 'progress' : 'open');
+      const partsBadge = order.items_needed ? '<span class="badge parts">Items Needed</span>' : '';
+
+      return `
+        <details class="card" open>
+          <summary>
+            <div class="order-top">
+              <div>
+                Apt ${escapeHtml(order.apartment_number)} ${order.building ? '• ' + escapeHtml(order.building) : ''}
+                <div class="order-id">${escapeHtml(shortId(order.id))}</div>
+              </div>
+              <div><span class="badge ${statusClass}">${escapeHtml(order.status)}</span></div>
+            </div>
+          </summary>
+
+          <span class="badge ${severeClass}">${escapeHtml(order.severity)}</span>
+          <span class="badge">${escapeHtml(order.time_to_be_corrected || correctionTimeFromSeverity(order.severity))}</span>
+          ${partsBadge}
+
+          <div class="mini-grid">
+            <div class="field-box"><b>Issue</b><span>${escapeHtml(order.issue)}</span></div>
+            <div class="field-box"><b>Created</b><span>${formatDateTime(order.created_at)}${order.created_by ? ' by ' + escapeHtml(order.created_by) : ''}</span></div>
+            ${order.items_needed ? `<div class="field-box"><b>Items To Order</b><span>${escapeHtml(order.items_to_order || 'Items needed, not listed')}</span></div>` : ''}
+            ${order.notes ? `<div class="field-box"><b>Notes</b><span>${escapeHtml(order.notes)}</span></div>` : ''}
+            ${order.labor_hours ? `<div class="field-box"><b>Labor Hours</b><span>${escapeHtml(order.labor_hours)}</span></div>` : ''}
+            ${order.material_cost ? `<div class="field-box"><b>Material Cost</b><span>$${escapeHtml(order.material_cost)}</span></div>` : ''}
+            ${isClosed ? `<div class="field-box"><b>Completed</b><span>${formatDateTime(order.completed_at)}${order.completed_by ? ' by ' + escapeHtml(order.completed_by) : ''}</span></div>` : ''}
+          </div>
+
+          <div class="actions">
+            ${!isClosed && order.status !== 'In Progress' ? `<button class="dark" onclick="setStatus('${order.id}', 'In Progress')">Start / In Progress</button>` : ''}
+            ${!isClosed && order.status !== 'Waiting on Parts' ? `<button class="orange" onclick="setStatus('${order.id}', 'Waiting on Parts')">Waiting on Parts</button>` : ''}
+            ${!isClosed && order.items_needed ? `<button class="secondary" onclick="markItemsOrdered('${order.id}')">Items Ordered</button>` : ''}
+            ${!isClosed ? `<button class="green" onclick="closeOrder('${order.id}')">Complete & Close</button>` : ''}
+            ${isClosed ? `<button class="secondary" onclick="reopenOrder('${order.id}')">Reopen</button>` : ''}
+          </div>
+        </details>
+      `;
+    }
+
+    async function setStatus(id, status) {
+      setSync('Updating...');
+      const { error } = await client.from('work_orders').update({ status }).eq('id', id);
+      if (error) {
+        alert('Could not update status: ' + error.message);
+        setSync('Update failed', false);
+        return;
+      }
+      await loadOrders(false);
+    }
+
+    async function closeOrder(id) {
+      const completedBy = prompt('Completed by who?') || '';
+      setSync('Closing...');
+      const { error } = await client.from('work_orders').update({
+        status: 'Closed',
+        completed_at: new Date().toISOString(),
+        completed_by: completedBy
+      }).eq('id', id);
+
+      if (error) {
+        alert('Could not close work order: ' + error.message);
+        setSync('Close failed', false);
+        return;
+      }
+      await loadOrders(false);
+    }
+
+    async function reopenOrder(id) {
+      setSync('Reopening...');
+      const { error } = await client.from('work_orders').update({
+        status: 'Open',
+        completed_at: null,
+        completed_by: null
+      }).eq('id', id);
+
+      if (error) {
+        alert('Could not reopen work order: ' + error.message);
+        setSync('Reopen failed', false);
+        return;
+      }
+      await loadOrders(false);
+    }
+
+    async function markItemsOrdered(id) {
+      setSync('Updating items...');
+      const { error } = await client.from('work_orders').update({
+        items_needed: false,
+        items_to_order: null,
+        status: 'Open'
+      }).eq('id', id);
+
+      if (error) {
+        alert('Could not mark items ordered: ' + error.message);
+        setSync('Update failed', false);
+        return;
+      }
+      await loadOrders(false);
+    }
+
+    function correctionTimeFromSeverity(severity) {
+      if (severity === 'Life-Threatening') return '24 hours';
+      if (severity === 'Severe') return '24 hours';
+      if (severity === 'Moderate') return '30 days';
+      if (severity === 'Low') return '60 days';
+      return '';
+    }
+
+    function numberOrNull(value) {
+      if (value === '' || value === null || value === undefined) return null;
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function shortId(id) {
+      if (!id) return '';
+      return 'WO-' + String(id).slice(0, 8).toUpperCase();
+    }
+
+    function formatDateTime(value) {
+      if (!value) return '';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return escapeHtml(value);
+      return date.toLocaleString([], {
+        year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>
